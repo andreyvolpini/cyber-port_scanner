@@ -17,31 +17,33 @@ def banner():
 """)
 # Font: Slant
 
-def is_valid_port(port):
+def is_valid_port(port: int) -> bool:
 	return 0 <= port <= 65535
 
 
-def valid_target(target):
+def valid_target(target: str) -> str | None:
 	try:
 		socket.gethostbyname(target)
 		return target
-	except:
-		print(f"[-] Error: Could not resolve hostname '{target}'")
+	except socket.gaierror:
+		print(f"[!] Error: Could not resolve hostname '{target}'")
 		return None
 	
 
-def parse_ports(port_range):
+def parse_ports(port_range: str) -> tuple[int, int]:
 	try:
 		start, end = map(int, port_range.split("-"))
 		if not (is_valid_port(start) and is_valid_port(end)):
 			raise ValueError
+		if start > end:
+			raise ValueError
 		return start, end
 	except ValueError:
-		print("[-] Error: Invalid port range. Use start-end (e.g. 1-1024)")
+		print("[!] Error: Invalid port range. Use start-end (e.g. 1-1024)")
 		sys.exit(1)
 
 
-def connect_socket(target, port, timeout):
+def connect_socket(target: str, port: int, timeout: float) -> str | None:
 	sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 	sock.settimeout(timeout)
 	try:
@@ -52,12 +54,12 @@ def connect_socket(target, port, timeout):
 		return None
 	
 
-def grab_banner(sock, timeout):
+def grab_banner(sock: str, timeout: float) -> str | None:
 	try:
 		sock.settimeout(timeout)
 		data = sock.recv(1024)
 		if data:
-			return data.decode(errors="ignore)").strip()
+			return data.decode(errors="ignore").strip()
 	except Exception:
 		pass
 
@@ -73,14 +75,14 @@ def grab_banner(sock, timeout):
 	return None
 
 
-def scan_port(target, port, banner_enabled, timeout):
+def scan_port(target: str, port: int, banner_enabled: bool, timeout: float) -> tuple[int, str | None] | None:
 	sock = connect_socket(target, port, timeout)
 	if not sock:
 		return None
 	
-	banner = grab_banner(sock, timeout)
-	if not banner_enabled:
-		return None
+	banner = None
+	if banner_enabled:
+		banner = grab_banner(sock, timeout)
 	
 	try:
 		sock.close()
@@ -90,7 +92,11 @@ def scan_port(target, port, banner_enabled, timeout):
 	return (port, banner)
 
 
-def scan_range(target, start_port, end_port, threads, banner_enabled, timeout):
+def scan_range(
+		target: str, start_port: int, end_port: int, threads: int,
+		banner_enabled: bool, timeout: float
+	):
+	#_prints_______________________________________________________
 	print(f"\n[*] Scanning {target} ports {start_port}-{end_port}")
 	print(f"[*] Threads: {threads}")
 	print(f"[*] Timeout: {timeout:.2f}s\n")
@@ -113,14 +119,19 @@ def scan_range(target, start_port, end_port, threads, banner_enabled, timeout):
 			sys.stdout.write(f"\r[*] Progress: {count}/{total_ports}")
 			sys.stdout.flush()
 
-			result = future.result()
+			try:
+				result = future.result()
+			except Exception:
+				continue
+
 			if result:
 				open_ports.append(result)
 
 	print("\r" + " " * 40 + "\r", end="")
 
 	for port, banner in sorted(open_ports):
-		print(f"{port:<8} OPEN   {banner or ''}")
+		service = banner or 'unknown'
+		print(f"{port:<8} OPEN   {service}")
 
 	total_time = time.time() - start_time
 	print(f"\n[+] Found {len(open_ports)} open port(s)")
@@ -142,22 +153,23 @@ def parse_arguments():
 def main():
 	args = parse_arguments()
 
-	if 0 > args.threads > 100:
-		print("[-] Error: Threads must be > 0 and <= 100")
+	if not (0 < args.threads < 100):
+		print("[!] Error: Threads must be > 0 and <= 100")
 		sys.exit(1)
 
 	if args.timeout <= 0:
-		print("[-] Error: timeout must be > 0")
+		print("[!] Error: timeout must be > 0")
 		sys.exit(1)
 
-	if not args.no_banner:
-		banner()
 
 	ip = valid_target(args.target)
-	if not ip:
+	if ip is None:
 		sys.exit(1)
 
 	start, end = parse_ports(args.ports)
+	
+	if not args.no_banner:
+		banner()
 
 	try:
 		scan_range(
@@ -169,7 +181,7 @@ def main():
 			args.timeout
 		)
 	except KeyboardInterrupt:
-		print("\n[-] Scan cancelled")
+		print("\n[!] Scan cancelled")
 		sys.exit(0)
 
 if __name__ == "__main__":
