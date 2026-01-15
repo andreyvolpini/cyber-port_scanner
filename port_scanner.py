@@ -153,7 +153,7 @@ def parse_arguments():
 def main():
 	args = parse_arguments()
 
-	if not (0 < args.threads < 100):
+	if not (0 < args.threads <= 100):
 		print("[!] Error: Threads must be > 0 and <= 100")
 		sys.exit(1)
 
