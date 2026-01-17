@@ -65,7 +65,6 @@ def grab_banner(sock: str, timeout: float) -> str | None:
 
 	try:
 		sock.sendall(b"\r\n")
-		sock.settimeout(timeout)
 		data =  sock.recv(1024)
 		if data:
 			return data.decode(errrors="ignore").strip()
